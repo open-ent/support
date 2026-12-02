@@ -148,7 +148,7 @@ public class TicketController extends ControllerHelper {
                             JsonObject moduleI18n = I18n.getInstance().load(request);
 
                             String displayName = user.getApps().stream()
-                                .filter(app -> app.getAddress().equals(ticket.getString("category")))
+                                .filter(app -> Objects.equals(app.getAddress(), ticket.getString("category")))
                                 .map(UserInfos.Application::getDisplayName)
                                 .findFirst()
                                 .orElse(displayNameOutsideApps(ticket.getString("category")));
@@ -415,7 +415,7 @@ public class TicketController extends ControllerHelper {
                                     JsonObject moduleI18n = I18n.getInstance().load(request);
 
                                     String displayName = user.getApps().stream()
-                                            .filter(app -> app.getAddress().equals(ticket.getString("category")))
+                                            .filter(app -> Objects.equals(app.getAddress(), ticket.getString("category")))
                                             .map(UserInfos.Application::getDisplayName).findFirst()
                                             .orElse(displayNameOutsideApps(ticket.getString("category")));
 
