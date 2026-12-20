@@ -75,7 +75,7 @@ export function KanbanColumn({
         </Badge>
         <strong>{total}</strong>
       </Flex>
-      <Flex direction="column" gap="8">
+      <Flex direction="column" gap="8" className="kanban-column-body">
         {isPending ? (
           <LoadingScreen />
         ) : (

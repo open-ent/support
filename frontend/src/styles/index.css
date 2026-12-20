@@ -32,20 +32,20 @@
 }
 
 .ticket-status-info {
-  background-color: var(--edifice-info-200) !important;
-  color: var(--edifice-info-800) !important;
+  background-color: var(--openent-info-200) !important;
+  color: var(--openent-info-800) !important;
   border: none !important;
 }
 
 .ticket-status-warning {
-  background-color: var(--edifice-warning-200) !important;
-  color: var(--edifice-warning-800) !important;
+  background-color: var(--openent-warning-200) !important;
+  color: var(--openent-warning-800) !important;
   border: none !important;
 }
 
 .ticket-status-success {
-  background-color: var(--edifice-success-200) !important;
-  color: var(--edifice-success-800) !important;
+  background-color: var(--openent-success-200) !important;
+  color: var(--openent-success-800) !important;
   border: none !important;
 }
 
@@ -53,28 +53,48 @@
   height: 35px;
 }
 
+/* Le tableau occupe la hauteur restante de la fenêtre : chaque colonne défile
+   pour son compte et l'ascenseur horizontal reste visible en bas de l'écran,
+   au lieu d'être rejeté sous la colonne la plus longue. */
 .kanban-board {
   display: flex;
   gap: 12px;
-  align-items: flex-start;
+  height: calc(100vh - var(--kanban-board-offset, 300px));
+  min-height: 360px;
   overflow-x: auto;
+  overflow-y: hidden;
   padding-bottom: 8px;
 }
 
+/* Largeur souple : les cinq colonnes tiennent dès ~1200 px, en dessous le
+   tableau défile horizontalement. */
 .kanban-column {
-  flex: 0 0 260px;
-  min-height: 200px;
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 220px;
+  min-width: 220px;
+  min-height: 0;
   padding: 12px;
   border-radius: 8px;
-  background-color: var(--edifice-gray-200);
+  background-color: var(--openent-gray-300);
   border: 2px dashed transparent;
   transition:
     border-color 0.15s,
     opacity 0.15s;
 }
 
+.kanban-column-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  /* Laisse la place à l'ascenseur sans coller les cartes au bord */
+  margin-right: -6px;
+  padding-right: 6px;
+}
+
 .kanban-column-over {
-  border-color: var(--edifice-primary);
+  border-color: var(--openent-primary);
 }
 
 .kanban-column-forbidden {
@@ -84,14 +104,14 @@
 .kanban-card {
   padding: 8px 12px;
   border-radius: 8px;
-  background-color: var(--edifice-white);
-  border: 1px solid var(--edifice-gray-300);
+  background-color: var(--openent-white);
+  border: 1px solid var(--openent-gray-400);
   cursor: grab;
   touch-action: manipulation;
 }
 
 .kanban-card:focus-visible {
-  outline: 2px solid var(--edifice-primary);
+  outline: 2px solid var(--openent-primary);
 }
 
 .kanban-card-dragging {

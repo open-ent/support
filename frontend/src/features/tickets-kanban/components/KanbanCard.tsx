@@ -86,8 +86,14 @@ function KanbanCardBody({
         {ticket.owner_name} · {formatDate(ticket.modified)}
       </small>
 
-      <Flex justify="between" align="center" className="mt-4">
-        <small className="text-gray-700">
+      <Flex
+        justify="between"
+        align="center"
+        gap="4"
+        wrap="wrap"
+        className="mt-4"
+      >
+        <small className="text-gray-700 text-nowrap">
           {t('support.ticket.table.event.count')} : {ticket.event_count}
         </small>
         {!isOverlay && moveTargets.length > 0 && (
