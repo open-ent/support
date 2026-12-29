@@ -8,6 +8,10 @@ import net.atos.entng.support.enums.BugTracker;
 import net.atos.entng.support.enums.BugTrackerSyncType;
 import net.atos.entng.support.enums.TicketStatus;
 import net.atos.entng.support.services.impl.EscalationServiceGlpiImpl;
+import io.vertx.core.json.JsonArray;
+import io.vertx.core.buffer.Buffer;
+import java.time.ZoneId;
+import java.util.List;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -105,7 +109,7 @@ public class EscalationServiceGlpiImplTest {
         assertTrue(html.contains("Messagerie"));
         assertTrue(html.contains("n° 42"));
         assertTrue("saut de ligne converti", html.contains("Ligne 1<br>Ligne &lt;2&gt;"));
-        assertTrue("pièce jointe nommée mais non transmise", html.contains("capture.png") && html.contains("non transmises"));
+        assertTrue("pièce jointe nommée", html.contains("capture.png") && html.contains("Pièces jointes"));
     }
 
     @Test
@@ -123,5 +127,85 @@ public class EscalationServiceGlpiImplTest {
         assertEquals("->>'date_creation'", BugTracker.GLPI.getIssueCreationFromPostgresqlJson());
         assertEquals("#>>'{status}'", BugTracker.GLPI.getStatusIdFromPostgresqlJson());
         assertEquals(BugTracker.GLPI, BugTracker.valueOf("glpi".toUpperCase()));
+    }
+
+    // ---- dates : l'ENT lit « 2026-12-29T09:35:47Z », GLPI écrit « 2026-12-29 09:35:47 »
+    @Test
+    public void dateIso_convertitUtcEtFuseauLocal() {
+        assertEquals("2026-12-29T09:35:47Z", EscalationServiceGlpiImpl.dateIso("2026-12-29 09:35:47", ZoneId.of("UTC")));
+        // Paris est à UTC+1 en décembre
+        assertEquals("2026-12-29T09:35:47Z", EscalationServiceGlpiImpl.dateIso("2026-12-29 10:35:47", ZoneId.of("Europe/Paris")));
+        // Paris est à UTC+2 en été
+        assertEquals("2026-07-01T08:00:00Z", EscalationServiceGlpiImpl.dateIso("2026-07-01 10:00:00", ZoneId.of("Europe/Paris")));
+    }
+
+    @Test
+    public void dateIso_absenteOuIllisible_donneNull() {
+        assertEquals(null, EscalationServiceGlpiImpl.dateIso(null, ZoneId.of("UTC")));
+        assertEquals(null, EscalationServiceGlpiImpl.dateIso("", ZoneId.of("UTC")));
+        assertEquals(null, EscalationServiceGlpiImpl.dateIso("hier", ZoneId.of("UTC")));
+        assertEquals(null, EscalationServiceGlpiImpl.dateIso("2026-12-29T09:35:47Z", ZoneId.of("UTC")));
+    }
+
+    // ---- statut synchronisé : un ticket « En attente » côté ENT n'est pas rouvert par un simple « en cours » de GLPI
+    @Test
+    public void statutSynchronise_enAttenteResteEnAttenteSiGlpiEnCours() {
+        assertEquals(TicketStatus.WAITING, EscalationServiceGlpiImpl.statutSynchronise(TicketStatus.WAITING, 2));
+        assertEquals(TicketStatus.RESOLVED, EscalationServiceGlpiImpl.statutSynchronise(TicketStatus.WAITING, 5));
+        assertEquals(TicketStatus.CLOSED, EscalationServiceGlpiImpl.statutSynchronise(TicketStatus.WAITING, 6));
+        assertEquals(TicketStatus.OPENED, EscalationServiceGlpiImpl.statutSynchronise(TicketStatus.OPENED, 3));
+        assertEquals(TicketStatus.WAITING, EscalationServiceGlpiImpl.statutSynchronise(TicketStatus.OPENED, 4));
+    }
+
+    // ---- texte des réponses de GLPI (HTML renvoyé déjà échappé)
+    @Test
+    public void htmlVersTexte_decodeEtRetireLesBalises() {
+        assertEquals("Merci & à bientôt",
+                EscalationServiceGlpiImpl.htmlVersTexte("&lt;p&gt;Merci &amp;amp; à bientôt&lt;/p&gt;"));
+        assertEquals("Ligne 1\nLigne 2",
+                EscalationServiceGlpiImpl.htmlVersTexte("<p>Ligne 1<br />Ligne 2</p>"));
+        assertEquals("", EscalationServiceGlpiImpl.htmlVersTexte(null));
+    }
+
+    // ---- recherche des tickets modifiés
+    @Test
+    public void urlRechercheModifies_encodeLaDateEtDemandeLesTroisColonnes() {
+        String url = EscalationServiceGlpiImpl.urlRechercheModifies("2026-12-29 09:35:47");
+        assertTrue(url.startsWith("/search/Ticket?"));
+        assertTrue("date encodée sans espace ni signe plus", url.contains("value%5D=2026-12-29%2009%3A35%3A47"));
+        assertTrue(url.contains("forcedisplay%5B0%5D=2") && url.contains("forcedisplay%5B1%5D=12") && url.contains("forcedisplay%5B2%5D=19"));
+        assertFalse("pas de crochet ni d'espace bruts", url.contains("[") || url.contains(" "));
+    }
+
+    @Test
+    public void lignesRecherche_litIdStatutEtDate() {
+        JsonObject rep = new JsonObject().put("totalcount", 2).put("data", new JsonArray()
+                .add(new JsonObject().put("2", 41).put("12", 2).put("19", "2026-12-29 09:00:00"))
+                .add(new JsonObject().put("2", "42").put("12", "5").put("19", "2026-12-29 10:00:00")));
+        List<JsonObject> l = EscalationServiceGlpiImpl.lignesRecherche(rep);
+        assertEquals(2, l.size());
+        assertEquals(41L, (long) l.get(0).getLong("id"));
+        assertEquals(5, (int) l.get(1).getInteger("status"));
+        assertEquals("2026-12-29 10:00:00", l.get(1).getString("date_mod"));
+    }
+
+    @Test
+    public void lignesRecherche_reponseVideOuSansData_donneListeVide() {
+        assertEquals(0, EscalationServiceGlpiImpl.lignesRecherche(new JsonObject()).size());
+        assertEquals(0, EscalationServiceGlpiImpl.lignesRecherche(null).size());
+        assertEquals(0, EscalationServiceGlpiImpl.lignesRecherche(new JsonObject().put("totalcount", 0)).size());
+    }
+
+    // ---- envoi d'un document
+    @Test
+    public void corpsMultipart_contientManifesteEtFichier() {
+        Buffer b = EscalationServiceGlpiImpl.corpsMultipart("FRONT", "capture \"x\".png", "image/png", new byte[]{1, 2, 3}, 42L);
+        String t = b.toString(java.nio.charset.StandardCharsets.ISO_8859_1);
+        assertTrue(t.startsWith("--FRONT\r\n"));
+        assertTrue(t.contains("name=\"uploadManifest\""));
+        assertTrue(t.contains("\"items_id\":42") && t.contains("\"itemtype\":\"Ticket\""));
+        assertTrue("guillemets du nom neutralisés", t.contains("filename=\"capture _x_.png\""));
+        assertTrue(t.contains("Content-Type: image/png"));
+        assertTrue(t.endsWith("\r\n--FRONT--\r\n"));
     }
 }
