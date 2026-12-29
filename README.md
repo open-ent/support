@@ -100,3 +100,37 @@ PIVOT : outil de ticketing IWS (ISILOG)
 		"user-iws-name" : "Nom de l'utilisateur affiché pour les commentaires sur les tickets en provenance de IWS",
 
         IWS nécessite d'avoir installer le module NG supplémentaire SupportPivot.
+
+GLPI : outil de ticketing libre, atteint par son interface de programmation historique (`/apirest.php`)
+
+        "bug-tracker-name" : "GLPI"
+        "glpi-url" : adresse publique de GLPI, par exemple https://glpi.ent-scolaire.fr
+        "glpi-app-token" : jeton d'application du client d'API de GLPI (secret : à passer par une variable, jamais dans un fichier versionné)
+        "glpi-user-token" : jeton d'API du compte de service GLPI (secret ; le profil "Self-Service" suffit)
+        "glpi-timezone" : fuseau des dates de GLPI, qui les écrit sans fuseau (défaut UTC ; exemple Europe/Paris)
+        "glpi-refresh-period" : période de relecture en minutes (repli sur "refresh-period", défaut 15, 0 = pas de relecture)
+
+        Exemple (ent-core.yaml) :
+          activate-escalation: true
+          bug-tracker-name: GLPI
+          glpi-url: "https://glpi.ent-scolaire.fr"
+          glpi-app-token: "${GLPI_APP_TOKEN}"
+          glpi-user-token: "${GLPI_USER_TOKEN}"
+
+        Prérequis côté GLPI (voir open-ent-mods/helm/glpi/README.md) : interface historique activée, "connexion avec un jeton externe" activée,
+        client d'API, compte de service avec ses deux jetons (script open-ent-mods/services/glpi/glpi-compte-service.sh).
+
+        Ce que fait l'escalade vers GLPI :
+          - transmettre un ticket (titre, auteur, établissement, catégorie, description, pièces jointes envoyées comme documents du ticket) ;
+          - transmettre les commentaires ajoutés ensuite (suivis du ticket) ;
+          - relire à intervalle régulier les tickets modifiés dans GLPI : statut et date du ticket de l'ENT mis à jour, réponses de l'équipe
+            d'assistance ajoutées à l'historique du ticket (les suivis du compte de service lui-même ne sont pas renvoyés) ;
+          - aucun événement n'est envoyé par GLPI à l'ENT : tout passe par la relecture ; une réponse peut donc apparaître jusqu'à "glpi-refresh-period" minutes plus tard.
+
+        Correspondance des statuts (GLPI vers ENT) :
+          1 Nouveau, 2 et 3 En cours -> Ouvert ; 4 En attente -> En attente ; 5 Résolu -> Résolu ; 6 Clos -> Fermé ; valeur inconnue -> Ouvert.
+          Un ticket "En attente" côté ENT (réponse de l'utilisateur attendue) le reste tant que GLPI le dit simplement en cours.
+
+        Limites : le profil "Self-Service" ne peut pas supprimer un ticket dans GLPI ; l'ENT n'en supprime donc jamais. Le suivi d'un ticket exige les champs
+        "itemtype" et "items_id" (renseignés par le module). Une réponse écrite dans GLPI à la seconde exacte de la dernière relecture peut être manquée.
+
