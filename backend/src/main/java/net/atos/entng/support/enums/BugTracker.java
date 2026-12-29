@@ -111,6 +111,30 @@ public enum BugTracker {
         {
             return BugTrackerSyncType.SYNC;
         }
+    },
+    // GLPI : « date_mod » et « date_creation » au format « 2026-12-29 14:03:11 » ; « status » numérique de 1 (Nouveau) à 6 (Clos)
+    GLPI
+    {
+        @Override
+        public String getLastIssueUpdateFromPostgresqlJson()
+        {
+            return "->>'date_mod'";
+        }
+        @Override
+        public String getIssueCreationFromPostgresqlJson()
+        {
+            return "->>'date_creation'";
+        }
+        @Override
+        public String getStatusIdFromPostgresqlJson()
+        {
+            return "#>>'{status}'";
+        }
+        @Override
+        public BugTrackerSyncType getBugTrackerSyncType()
+        {
+            return BugTrackerSyncType.SYNC;
+        }
     };
 
 	/**

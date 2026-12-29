@@ -45,6 +45,16 @@
 				{% else %}
 					"zendesk-refresh-period": {{ supportZendeskRefreshPeriod | default('15') }},
 				{% endif %}
+			{% elif supportBugTrackername is defined and supportBugTrackername | upper == 'GLPI' %}
+				"glpi-url" : "{{ supportGlpiUrl }}",
+				"glpi-app-token" : "{{ supportGlpiAppToken }}",
+				"glpi-user-token" : "{{ supportGlpiUserToken }}",
+				"glpi-timezone" : "{{ supportGlpiTimezone | default('UTC') }}",
+				{% if ha is defined and ha and inventory_hostname_short is defined and inventory_hostname_short != 'jobs' %}
+					"glpi-refresh-period": 0,
+				{% else %}
+					"glpi-refresh-period": {{ supportGlpiRefreshPeriod | default('15') }},
+				{% endif %}
 			{% elif supportBugTrackername is defined and supportBugTrackername == 'REDMINE' %}
 				"bug-tracker-host" : "{{ supportBugTrackerUrl }}",
 				"bug-tracker-port" : 443,

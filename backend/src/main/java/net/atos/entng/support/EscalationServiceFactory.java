@@ -28,6 +28,7 @@ import net.atos.entng.support.services.EscalationService;
 import net.atos.entng.support.services.TicketServiceSql;
 import net.atos.entng.support.services.UserService;
 import net.atos.entng.support.services.impl.EscalationServiceGitHubImpl;
+import net.atos.entng.support.services.impl.EscalationServiceGlpiImpl;
 import net.atos.entng.support.services.impl.EscalationServicePivotImpl;
 import net.atos.entng.support.services.impl.EscalationServiceRedmineImpl;
 import net.atos.entng.support.services.impl.EscalationServiceZendeskImpl;
@@ -50,6 +51,9 @@ public class EscalationServiceFactory {
 
 			case GITHUB:
 				return new EscalationServiceGitHubImpl(vertx, config, ts, us, storage);
+
+			case GLPI:
+				return new EscalationServiceGlpiImpl(vertx, config, ts, us, storage);
 
 			default:
 				throw new IllegalArgumentException("Invalid parameter bugTracker");
