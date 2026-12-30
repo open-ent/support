@@ -35,6 +35,18 @@ describe('useCanEscalate', () => {
     expect(result.current).toBe(true);
   });
 
+  it('la masque si un seul établissement de la sélection garde ses tickets', async () => {
+    vi.mocked(isEscalationActivated).mockImplementation(
+      async (id) => id !== 'college',
+    );
+    const { result } = renderHook(
+      () => useCanEscalate(['lycee', 'college', 'lycee']),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current).toBe(false));
+    expect(isEscalationActivated).toHaveBeenCalledTimes(2);
+  });
+
   it('n’interroge pas le serveur sans le droit ni sans établissement', () => {
     expect(renderHook(() => useCanEscalate(), { wrapper }).result.current).toBe(
       true,

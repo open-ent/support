@@ -61,6 +61,9 @@ function TicketsTable({
     toggleAll: handleSelectAll,
     clear: clearSelection,
   } = useMultiSelect(tickets, getTicketId);
+  const canEscalateSelection = useCanEscalate(
+    selectedTickets.map((ticket) => ticket.school_id),
+  );
 
   const schoolById = useMemo(
     () => new Map(schools.map((s) => [s.id, s])),
@@ -132,7 +135,7 @@ function TicketsTable({
           selectedTickets.every((t) =>
             (NEW_OR_OPEN_STATUSES as readonly number[]).includes(t.status),
           ) &&
-          (escalateWorkflow ?? false),
+          canEscalateSelection,
       },
     ],
     [
@@ -140,6 +143,7 @@ function TicketsTable({
       navigate,
       isAdmlcOrAdmc,
       escalateWorkflow,
+      canEscalateSelection,
       toast,
       queryClient,
       clearSelection,
