@@ -975,15 +975,14 @@ public class TicketController extends ControllerHelper {
                 if (issueId != null) {
                     tool.escalation.getIssue(issueId, getIssueHandler(tool, request, issueId, ticketId, user, doResponse, issue));
                 } else {
-                    badRequest(request, "Error when retrieving issue id");
+                    markEscalationFailed(ticketId, user, null);
+                    if (doResponse) {
+                        badRequest(request, "Error when retrieving issue id");
+                    }
                 }
                 // get the whole issue (i.e. with attachments' metadata and comments) to save it in database
             } else {
-                ticketServiceSql.endFailedEscalation(ticketId, user, event -> {
-                    if (event.isLeft()) {
-                        log.error("Error when updating escalation status to failed");
-                    }
-                });
+                markEscalationFailed(ticketId, user, null);
                 if (doResponse) {
                     if (escalationResponse.left().getValue() == JiraTicket.PAYLOADTOOLARGE) {
                         renderError(request, new JsonObject().put(JiraTicket.ERROR, escalationResponse.left().getValue()), 413, JiraTicket.PAYLOADTOOLARGE);
@@ -993,6 +992,23 @@ public class TicketController extends ControllerHelper {
                 }
             }
         };
+    }
+
+    /**
+     * Sort le ticket de « transmission en cours » : sinon il y reste et ne peut plus être retransmis.
+     * Exemple : la demande 500 est créée dans l'outil mais son enregistrement échoue ; le ticket passe
+     * « en échec » et le numéro 500 est écrit au journal, pour ne pas la créer une seconde fois sans le savoir.
+     */
+    private void markEscalationFailed(final String ticketId, final UserInfos user, final Number issueId) {
+        if (issueId != null) {
+            log.error("[Support] Ticket " + ticketId + " : demande " + issueId
+                    + " créée dans l'outil mais non enregistrée dans l'ENT ; une nouvelle transmission en créerait une autre");
+        }
+        ticketServiceSql.endFailedEscalation(ticketId, user, event -> {
+            if (event.isLeft()) {
+                log.error("[Support] Ticket " + ticketId + " resté « transmission en cours » : " + event.left().getValue());
+            }
+        });
     }
 
     private Handler<Either<String, Issue>> getIssueHandler(final SupportTools.Tool tool, final HttpServerRequest request, final Number issueId,
@@ -1009,7 +1025,7 @@ public class TicketController extends ControllerHelper {
                                     renderJson(request, issue.getContent());
                                 }
                             } else {
-                                log.error("Error when trying to update escalation status to successful and to save bug tracker issue");
+                                markEscalationFailed(ticketId, user, issueId);
                                 if (doResponse) {
                                     renderError(request, new JsonObject().put("error", event.left().getValue()));
                                 }
@@ -1024,7 +1040,7 @@ public class TicketController extends ControllerHelper {
                     tool.sql.endSuccessfulEscalation(ticketId, new Issue(issueId.longValue(), tool.escalation.getBugTrackerType()), issueId,
                             user, event -> {
                                 if (event.isLeft()) {
-                                    log.error("Error when trying to update escalation status to successful");
+                                    markEscalationFailed(ticketId, user, issueId);
                                 }
                             });
                     if(doResponse) {

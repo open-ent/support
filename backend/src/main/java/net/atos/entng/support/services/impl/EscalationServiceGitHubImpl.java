@@ -17,6 +17,7 @@ import io.vertx.core.http.HttpMethod;
 import io.vertx.core.http.HttpClientRequest;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.core.http.RequestOptions;
+import io.vertx.core.json.DecodeException;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
@@ -63,6 +64,7 @@ public class EscalationServiceGitHubImpl implements EscalationService {
     private final UserService userService;
     private final Storage storage;
 
+    private static final long REQUEST_TIMEOUT_MS = 30_000L;
     private final String owner;
     private final String repo;
     private final String attachmentsBranch;
@@ -186,25 +188,41 @@ public class EscalationServiceGitHubImpl implements EscalationService {
         githubClient.request(new RequestOptions()
                         .setMethod(HttpMethod.POST)
                         .setURI("/repos/" + owner + "/" + repo + "/issues")
+                        // sans délai maximal, une réponse qui ne vient pas laisse le ticket « en cours »
+                        .setTimeout(REQUEST_TIMEOUT_MS)
                         .addHeader(HttpHeaders.CONTENT_TYPE, "application/json"))
                 .flatMap(req -> req.send(payload.encode()))
-                .onSuccess(response -> response.bodyHandler(data -> {
-                    if (response.statusCode() != 201) {
-                        log.error("[Support] GitHub: issue creation failed ("
-                                + response.statusCode() + "): " + data);
+                .flatMap(response -> response.body().map(data -> createdIssue(response.statusCode(), data.toString())))
+                .onSuccess(issue -> {
+                    if (issue == null) {
                         promise.fail("support.escalation.github.error.issue.creation");
                     } else {
-                        JsonObject ghIssue = new JsonObject(data.toString());
-                        long number = ghIssue.getLong("number");
-                        promise.complete(new Issue(number, BugTracker.GITHUB, ghIssue));
+                        promise.complete(issue);
                     }
-                }))
+                })
                 .onFailure(t -> {
                     log.error("[Support] GitHub: issue creation request failed", t);
                     promise.fail("support.escalation.github.error.issue.request");
                 });
 
         return promise.future();
+    }
+
+    /** Demande créée par GitHub, ou null si la réponse est un refus ou illisible (l'envoi est alors en échec). */
+    static Issue createdIssue(int status, String body) {
+        if (status == 201) {
+            try {
+                JsonObject ghIssue = new JsonObject(body);
+                Long number = ghIssue.getLong("number");
+                if (number != null) {
+                    return new Issue(number, BugTracker.GITHUB, ghIssue);
+                }
+            } catch (DecodeException | ClassCastException e) {
+                log.error("[Support] GitHub: unreadable response to issue creation", e);
+            }
+        }
+        log.error("[Support] GitHub: issue creation failed (" + status + "): " + body);
+        return null;
     }
 
     // ------------------------------------------------------------------ attachments
