@@ -37,13 +37,20 @@ public class EscalationFailureTest {
         champ.set(controller, valeur);
     }
 
+    private void marquerEchec(Number demande) throws Exception {
+        java.lang.reflect.Method methode = TicketController.class
+                .getDeclaredMethod("markEscalationFailed", String.class, UserInfos.class, Number.class);
+        methode.setAccessible(true);
+        methode.invoke(controller, "12", user, demande);
+    }
+
     private void verifierEchec() {
         Mockito.verify(sql).endFailedEscalation(eq("12"), eq(user), any());
     }
 
     @Test
     public void demandeCreeeMaisNonEnregistree() throws Exception {
-        Whitebox.invokeMethod(controller, "markEscalationFailed", "12", user, (Number) 500L);
+        marquerEchec(500L);
         verifierEchec();
     }
 
@@ -54,7 +61,7 @@ public class EscalationFailureTest {
             ((Handler<Either<String, JsonObject>>) call.getArgument(2)).handle(new Either.Left<>("base arrêtée"));
             return null;
         }).when(sql).endFailedEscalation(any(), any(), any());
-        Whitebox.invokeMethod(controller, "markEscalationFailed", "12", user, (Number) null);
+        marquerEchec(null);
         verifierEchec();
     }
 }
