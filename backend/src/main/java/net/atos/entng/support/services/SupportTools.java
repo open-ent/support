@@ -44,8 +44,7 @@ public class SupportTools {
     private static final String TOOLS = "support-tools";
     /** Réglages qu'un second outil du même type doit porter lui-même. */
     private static final Map<BugTracker, List<String>> OWN_CONNECTION = Map.of(
-            BugTracker.GLPI, List.of("glpi-url", "glpi-app-token", "glpi-user-token"),
-            BugTracker.GITHUB, List.of("github_token", "github_owner", "github_repo"));
+            BugTracker.GLPI, List.of("glpi-url", "glpi-app-token", "glpi-user-token"));
 
     /** Réglages d'un outil : ceux de la plateforme, complétés ou remplacés par les siens. */
     public static class Definition {
@@ -124,8 +123,14 @@ public class SupportTools {
             log.error("[Support] support-tools : clé d'outil refusée « " + key + " », ligne ignorée");
             return null;
         }
+        // PIVOT ne peut être que l'outil de la plateforme : en second, ses tickets seraient enregistrés sous l'outil par défaut.
+        if (type == BugTracker.PIVOT && !type.name().equalsIgnoreCase(config.getString("bug-tracker-name"))) {
+            log.error("[Support] support-tools : PIVOT ne peut pas être un outil supplémentaire, ligne « " + key + " » ignorée");
+            return null;
+        }
         if (!key.equals(type.name())) {
-            // Seuls GLPI et GitHub savent cohabiter avec un autre outil du même type : les autres cherchent leurs tickets par type.
+            // Seul GLPI sait cohabiter avec un autre outil du même type : les autres cherchent leurs tickets par type, et les
+            // réponses d'un second GitHub iraient aux tickets du premier (le numéro seul les désigne).
             final List<String> connection = OWN_CONNECTION.get(type);
             if (connection == null) {
                 log.error("[Support] support-tools : un seul outil " + type.name() + " possible, ligne « " + key + " » ignorée");

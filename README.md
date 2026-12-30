@@ -121,7 +121,8 @@ Plusieurs outils d'assistance, choisis par établissement : l'outil par défaut 
 
         Règles :
           - ne jamais changer la clé d'un outil en service : elle est enregistrée avec chaque ticket transmis ;
-          - un second outil du même type (GLPI ou GitHub seulement) doit porter toute sa connexion, sinon il est ignoré et signalé au journal ;
+          - seul GLPI peut avoir un second outil du même type ; il doit porter toute sa connexion, sinon il est ignoré et signalé au journal ;
+          - PIVOT ne peut pas être ajouté dans "support-tools" (seulement comme "bug-tracker-name") ;
           - un ticket suit l'outil de son établissement ; déjà transmis, il reste suivi dans l'outil qui l'a reçu ;
           - outil retiré de la configuration mais encore choisi : la transmission est refusée, le ticket ne part pas ailleurs.
 

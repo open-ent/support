@@ -68,6 +68,17 @@ public class SupportToolsTest {
     }
 
     @Test
+    public void niSecondGitHubNiPivotEnPlus() {
+        final JsonObject github = new JsonObject().put("key", "GITHUB-BRETAGNE").put("type", "GITHUB")
+                .put("github_token", "t").put("github_owner", "o").put("github_repo", "r");
+        assertEquals(Collections.singletonList("GITHUB"), keys(read(github, new JsonObject().put("type", "PIVOT"))));
+        // PIVOT reste possible comme outil de la plateforme
+        assertEquals("PIVOT", SupportTools.definitions(new JsonObject().put("bug-tracker-name", "PIVOT")
+                .put("support-tools", new JsonArray().add(new JsonObject().put("type", "PIVOT"))))
+                .iterator().next().key);
+    }
+
+    @Test
     public void lignesInvalidesIgnorees() {
         assertEquals(Collections.singletonList("GITHUB"), keys(read(new JsonObject().put("type", "ITOP"),
                 glpi("NONE", "https://x"), glpi("DEFAULT", "https://x"), glpi("a'b", "https://x"),
