@@ -26,6 +26,7 @@ export function useTicketCreateForm() {
     register,
     setValue,
     reset,
+    watch,
     formState: { errors, isValid, isDirty },
     handleSubmit,
   } = useForm<TicketCreateForm>({
@@ -85,6 +86,7 @@ export function useTicketCreateForm() {
     isValid,
     isDirty,
     isPending,
+    schoolId: watch('school_id'),
     editorRef,
     attachmentsRef,
     onSubmit: handleSubmit((data) => handleCreateTicket(data)),

@@ -82,7 +82,7 @@ public class Admin implements ResourcesProvider {
 		if(isCommentIssue(binding)) {
 			// parameter "id" is an issueId
 			query.append("INNER JOIN support.bug_tracker_issues AS i ON t.id = i.ticket_id ")
-				.append("WHERE i.id = ? ");
+				.append("WHERE i.id = ? AND i.bugtracker = ? ");
 		}
 		else if(isGetBugTrackerAttachment(binding)) {
 			// parameter "id" is a gridfsId
@@ -95,6 +95,11 @@ public class Admin implements ResourcesProvider {
 			query.append("WHERE t.id = ? ");
 		}
 		values.add(Sql.parseId(id));
+		if (isCommentIssue(binding)) {
+			// Le même numéro peut exister dans deux outils : le droit porte sur le ticket de l'outil visé, pas sur un homonyme.
+			final String tool = request.params().get("bugtracker");
+			values.add(tool == null || tool.isEmpty() ? Support.defaultBugTracker() : tool);
+		}
 
         if( adminLocal != null ) {
             query.append("AND t.school_id IN (");

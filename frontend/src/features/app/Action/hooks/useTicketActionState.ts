@@ -13,5 +13,5 @@ export function useTicketActionState() {
     ticket?.status as (typeof NEW_OR_OPEN_STATUSES)[number],
   );
 
-  return { isEscalated, isNewOrOpen };
+  return { isEscalated, isNewOrOpen, schoolId: ticket?.school_id };
 }

@@ -6,6 +6,7 @@ import { useI18n } from '~/hooks/usei18n';
 type TicketCreateActionsProps = {
   isValid: boolean;
   isPending: boolean;
+  schoolId?: string;
   onSubmit: () => void;
   onSubmitAndEscalate: () => void;
   onCancelClick: () => void;
@@ -14,12 +15,13 @@ type TicketCreateActionsProps = {
 export function TicketCreateActions({
   isValid,
   isPending,
+  schoolId,
   onSubmit,
   onSubmitAndEscalate,
   onCancelClick,
 }: TicketCreateActionsProps) {
   const { t } = useI18n();
-  const canEscalate = useCanEscalate();
+  const canEscalate = useCanEscalate(schoolId);
 
   return (
     <Flex direction="row" gap="8" justify="end">

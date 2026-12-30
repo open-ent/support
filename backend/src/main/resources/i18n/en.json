@@ -52,6 +52,8 @@
   "support.escalation.error": "Error: the request could not be escalated",
   "support.escalation.error.attachment.too.large": "Error: The attached file is too large, the limit is ",
   "support.escalation.error.data.cannot.be.retrieved.from.database": "Error: the database could not return the request. The escalation could not be started",
+  "support.escalation.error.no.tool": "Error: this school keeps its requests in the platform, no support tool is selected",
+  "support.escalation.error.tool.unavailable": "Error: the support tool selected for this school is no longer available",
   "support.escalation.error.upload.attachment.failed": "Error: One or more attachments could not be escalated",
   "support.escalation.glpi.error.session": "Error: the connection to GLPI was refused",
   "support.escalation.glpi.error.issue.exists": "Error: the request has already been sent to GLPI",

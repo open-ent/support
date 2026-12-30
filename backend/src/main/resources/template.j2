@@ -72,6 +72,9 @@
 				{% endif %}
 			{% endif %}
 		{% endif %}
+		{% if supportTools is defined %}
+			"support-tools": {{ supportTools | to_json }},
+		{% endif %}
 		"threshold-direct-export-tickets": "{{ supportThresholdDirectExportTickets | default(1000) }}"
   }
 }

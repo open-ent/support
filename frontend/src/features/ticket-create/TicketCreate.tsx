@@ -27,6 +27,7 @@ export function TicketCreate() {
     isValid,
     isDirty,
     isPending,
+    schoolId,
     editorRef,
     attachmentsRef,
     onSubmit,
@@ -74,6 +75,7 @@ export function TicketCreate() {
 
         <TicketCreateActions
           isPending={isPending}
+          schoolId={schoolId}
           isValid={isValid}
           onSubmit={onSubmit}
           onSubmitAndEscalate={onSubmitAndEscalate}

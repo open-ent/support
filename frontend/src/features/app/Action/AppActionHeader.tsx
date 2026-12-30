@@ -48,9 +48,14 @@ export const AppActionHeader = () => {
   const toast = useToast();
   const queryClient = useQueryClient();
   const location = useLocation();
-  const canEscalate = useCanEscalate();
-  const { isEscalated: isTicketEscalated, isNewOrOpen: isTicketNewOrOpen } =
-    useTicketActionState();
+  const {
+    isEscalated: isTicketEscalated,
+    isNewOrOpen: isTicketNewOrOpen,
+    schoolId,
+  } = useTicketActionState();
+  // Un ticket déjà transmis reste actualisable même si l'établissement a changé d'outil depuis.
+  const canSync = useCanEscalate();
+  const canEscalate = useCanEscalate(schoolId);
   const { isAdmc } = useIsAdmc();
   const { isAdml } = useIsAdml();
 
@@ -179,7 +184,7 @@ export const AppActionHeader = () => {
       },
       {
         id: 'sync',
-        visibility: isTicketRoute && isAdmc && canEscalate && isTicketEscalated,
+        visibility: isTicketRoute && isAdmc && canSync && isTicketEscalated,
         element: (
           <Flex gap="12">
             <IconButton
@@ -205,8 +210,7 @@ export const AppActionHeader = () => {
       },
       {
         id: 'escalated-info',
-        visibility:
-          !isAdmc && isTicketRoute && canEscalate && isTicketEscalated,
+        visibility: !isAdmc && isTicketRoute && canSync && isTicketEscalated,
         element: (
           <p className="text-escalated">
             <em>{t('support.header.escalated.message')}</em>
@@ -218,6 +222,7 @@ export const AppActionHeader = () => {
       isListRoute,
       isTicketRoute,
       canEscalate,
+      canSync,
       isTicketEscalated,
       isTicketNewOrOpen,
       isAdmc,

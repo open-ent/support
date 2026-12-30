@@ -72,12 +72,22 @@ public class TicketServiceSqlImpl extends SqlCrudService implements TicketServic
     private final static String UPSERT_USER_QUERY = "SELECT support.merge_users(?,?)";
     private final List<String> ALLOWED_SORT_BY_COLUMN = new ArrayList<>(Arrays.asList(JiraTicket.ID, JiraTicket.MODIFICATION_DATE, JiraTicket.STATUS,
 			JiraTicket.CATEGORY, JiraTicket.CATEGORY_LABEL, JiraTicket.OWNER, JiraTicket.EVENT_COUNT, JiraTicket.SUBJECT, JiraTicket.SCHOOL_ID, JiraTicket.PROFILE, JiraTicket.ESCALATION_DATE));
+    /** Dernière mise à jour côté outil tiers, quel que soit l'outil : les tickets d'une même liste peuvent venir de plusieurs. */
+    private static final String LAST_ISSUE_UPDATE = "coalesce(i.content->>'updated_at', i.content->>'date_mod'," +
+            " i.content->'issue'->>'updated_on', i.content->'issue'->>'date')";
     private final BugTracker bugTrackerType;
+    /** Clé de l'outil enregistrée avec chaque ticket transmis (ex. « GLPI ») : ces requêtes ne voient que ses tickets. */
+    private final String toolKey;
     private final Logger LOGGER = LoggerFactory.getLogger(TicketServiceSqlImpl.class);
 
     public TicketServiceSqlImpl(BugTracker bugTracker) {
+        this(bugTracker, bugTracker == null ? null : bugTracker.name());
+    }
+
+    public TicketServiceSqlImpl(BugTracker bugTracker, String toolKey) {
         super("support", "tickets");
         bugTrackerType = bugTracker;
+        this.toolKey = toolKey;
     }
 
 	@Override
@@ -282,7 +292,7 @@ public class TicketServiceSqlImpl extends SqlCrudService implements TicketServic
 		StringBuilder query = new StringBuilder();
 		JsonArray values = new JsonArray();
 		query.append("SELECT t.*, u.username AS owner_name, ")
-						.append("i.content").append(bugTrackerType.getLastIssueUpdateFromPostgresqlJson()).append(" AS last_issue_update, ")
+						.append(LAST_ISSUE_UPDATE).append(" AS last_issue_update, ")
 						.append(" substring(t.description, 0, 101)  as short_desc,")
 						.append(" COUNT(*) OVER() AS total_results")
 						.append(" FROM support.tickets AS t")
@@ -413,8 +423,7 @@ public class TicketServiceSqlImpl extends SqlCrudService implements TicketServic
         boolean sortByProfile = Objects.equals(sortBy, JiraTicket.PROFILE) && orderedProfileIds != null;
 
         query.append("SELECT t.*, u.username AS owner_name, ")
-             .append("i.content")
-             .append(bugTrackerType.getLastIssueUpdateFromPostgresqlJson())
+             .append(LAST_ISSUE_UPDATE)
              .append(" AS last_issue_update, ")
              .append(" substring(t.description, 0, 101) as short_desc,")
              .append(" COUNT(*) OVER() AS total_results")
@@ -546,7 +555,7 @@ public class TicketServiceSqlImpl extends SqlCrudService implements TicketServic
 	public void getTicket(UserInfos user, Integer id, Handler<Either<String, JsonArray>> handler) {
 		StringBuilder query = new StringBuilder();
 		query.append("SELECT t.*, u.username AS owner_name, ")
-				.append("i.content").append(bugTrackerType.getLastIssueUpdateFromPostgresqlJson()).append(" AS last_issue_update, ")
+				.append(LAST_ISSUE_UPDATE).append(" AS last_issue_update, ")
 				.append(" substring(t.description, 0, 101)  as short_desc,")
 				.append(" COUNT(*) OVER() AS total_results")
 				.append(" FROM support.tickets AS t")
@@ -640,7 +649,7 @@ public class TicketServiceSqlImpl extends SqlCrudService implements TicketServic
 		String query = "SELECT t.id, t.school_id, t.owner, t.locale, t.status FROM support.tickets AS t"
 				+ " INNER JOIN support.bug_tracker_issues AS i ON t.id = i.ticket_id"
 				+ " WHERE i.id = ? AND i.bugtracker = ?";
-		JsonArray values = new JsonArray().add(issueId).add(bugTrackerType.name());
+		JsonArray values = new JsonArray().add(issueId).add(toolKey);
 
 		sql.prepared(query.toString(), values, validUniqueResultHandler(toTicketHandler(handler)));
 	}
@@ -827,7 +836,7 @@ public class TicketServiceSqlImpl extends SqlCrudService implements TicketServic
 			JsonArray insertValues = new JsonArray().add(issueId)
 					.add(parseId(ticketId))
 					.add(issue.getContent())
-					.add(bugTrackerType.name())
+					.add(toolKey)
 					.add(user.getUserId());
 
 			statements.prepared(insertQuery, insertValues);
@@ -918,7 +927,7 @@ public class TicketServiceSqlImpl extends SqlCrudService implements TicketServic
 			.append(" SELECT content").append(bugTrackerType.getStatusIdFromPostgresqlJson()).append(" AS status_id")
 			.append(" FROM support.bug_tracker_issues")
 			.append(" WHERE id = ? AND bugtracker = ?)");
-		values.add(issueId).add(bugTrackerType.name());
+		values.add(issueId).add(toolKey);
 
 		query.append(" UPDATE support.bug_tracker_issues")
 			.append(" SET id = ?, content = ?::JSON, modified = timezone('UTC', NOW())")
@@ -926,7 +935,7 @@ public class TicketServiceSqlImpl extends SqlCrudService implements TicketServic
 			.append(" RETURNING (SELECT status_id FROM old_issue)");
 
 		values.add(content.id.get()).add(content.getContent().toString())
-			.add(issueId).add(bugTrackerType.name());
+			.add(issueId).add(toolKey);
 
 		sql.prepared(query.toString(), values, validUniqueResultHandler(new Handler<Either<String, JsonObject>>()
 		{
@@ -950,7 +959,7 @@ public class TicketServiceSqlImpl extends SqlCrudService implements TicketServic
 		String query = "SELECT max(content"
 				+ updatedExtract
 				+ ") AS last_update FROM support.bug_tracker_issues"
-				+ " WHERE bugtracker = '" + bugTrackerType.name() + "'";
+				+ " WHERE bugtracker = '" + toolKey + "'";
 
 		if(createdExtract != null)
 		{
@@ -1000,7 +1009,7 @@ public class TicketServiceSqlImpl extends SqlCrudService implements TicketServic
 		query.append(" WHERE i.bugtracker = ? ");
 
 		JsonArray values = new JsonArray();
-		values.add(bugTrackerType.name());
+		values.add(toolKey);
 
 		if(issueIds != null && issueIds.length>0) {
 			query.append(" AND i.id IN (");
@@ -1081,6 +1090,7 @@ public class TicketServiceSqlImpl extends SqlCrudService implements TicketServic
 
 					String content = sqlIssue.getString("content");
 					Issue issue = new Issue(id, content == null ? null : new JsonObject(content));
+					issue.toolKey = sqlIssue.getString("bugtracker");
 
 					JsonArray attachments = new JsonArray(sqlIssue.getString("attachments", "[]"));
 					for(int i = 0; i < attachments.size(); ++i)
@@ -1176,7 +1186,7 @@ public class TicketServiceSqlImpl extends SqlCrudService implements TicketServic
 
 				attachmentsValues.add(attachmentIdInBugTracker)
 					.add(issueId.get())
-					.add(bugTrackerType.name())
+					.add(toolKey)
 					.add(docOrFsId)
 					.add(attachment.name)
 					.add(attachment.size);
@@ -1407,7 +1417,7 @@ public class TicketServiceSqlImpl extends SqlCrudService implements TicketServic
 		Promise<Long> promise = Promise.promise();
 
 		String query = "SELECT last_synchro_epoch AS last_update FROM support.synchro"
-						+ " WHERE bugtracker = '" + bugTrackerType.name() + "'";
+						+ " WHERE bugtracker = '" + toolKey + "'";
 
 		sql.raw(query, validResultHandler(new Handler<Either<String, JsonArray>>()
 		{
@@ -1440,7 +1450,7 @@ public class TicketServiceSqlImpl extends SqlCrudService implements TicketServic
 						"VALUES(?, ?) " +
 						"ON CONFLICT (bugtracker) DO UPDATE SET last_synchro_epoch = EXCLUDED.last_synchro_epoch";
 
-		JsonArray values = new JsonArray().add(bugTrackerType.name()).add(epoch);
+		JsonArray values = new JsonArray().add(toolKey).add(epoch);
 		sql.prepared(query, values, validUniqueResultHandler(new Handler<Either<String, JsonObject>>()
 		{
 			@Override

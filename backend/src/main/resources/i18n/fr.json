@@ -52,6 +52,8 @@
   "support.escalation.error": "Erreur : la demande n'a pas pu être transmise",
   "support.escalation.error.attachment.too.large": "Erreur : Le fichier joint est trop lourd, la limite est de ",
   "support.escalation.error.data.cannot.be.retrieved.from.database": "Erreur : la base de données n'a pas pu renvoyer la demande. La transmission n'a pas pu être lancée",
+  "support.escalation.error.no.tool": "Erreur : cet établissement garde ses demandes dans l'ENT, aucun outil d'assistance n'est choisi",
+  "support.escalation.error.tool.unavailable": "Erreur : l'outil d'assistance choisi pour cet établissement n'est plus disponible",
   "support.escalation.error.upload.attachment.failed": "Erreur : Une ou plusieurs pièces jointes n'ont pas pu être transmises",
   "support.escalation.glpi.error.session": "Erreur : la connexion à GLPI a été refusée",
   "support.escalation.glpi.error.issue.exists": "Erreur : la demande a déjà été transmise à GLPI",

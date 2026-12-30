@@ -58,6 +58,7 @@ public class Support extends BaseServer {
     private static boolean escalationActivated;
 	private static boolean richEditorActivated;
     public static boolean bugTrackerCommDirect;
+	private static String defaultBugTracker = BugTracker.REDMINE.name();
 
 	@Override
 	public void start(Promise<Void> startPromise) throws Exception {
@@ -78,6 +79,7 @@ public class Support extends BaseServer {
 
 		// Default value to REDMINE for compatibility purpose
 		bugTrackerType = BugTracker.valueOf(config.getString("bug-tracker-name", BugTracker.REDMINE.toString()).toUpperCase());
+		defaultBugTracker = bugTrackerType.name();
 		final Storage storage = storageFactory.getStorage();
 
 
@@ -117,6 +119,7 @@ public class Support extends BaseServer {
 		CommentController commentController = new CommentController();
 		addController(commentController);
 		addController(new ConfigController());
+		addController(new StructureToolController(serviceFactory));
 		addController(new FakeRight());
 
 		AttachmentController attachmentController = new AttachmentController(folderManager);
@@ -130,6 +133,11 @@ public class Support extends BaseServer {
 		vertx.deployVerticle(TicketExportWorker.class, new DeploymentOptions().setConfig(config).setWorker(true));
 
 		return Future.succeededFuture();
+	}
+
+	/** Clé de l'outil d'assistance par défaut de la plateforme, ex. « GITHUB ». */
+	public static String defaultBugTracker() {
+		return defaultBugTracker;
 	}
 
 	public static boolean escalationIsActivated() {

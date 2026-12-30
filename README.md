@@ -101,6 +101,35 @@ PIVOT : outil de ticketing IWS (ISILOG)
 
         IWS nécessite d'avoir installer le module NG supplémentaire SupportPivot.
 
+Plusieurs outils d'assistance, choisis par établissement : l'outil par défaut reste "bug-tracker-name" ; les autres s'ajoutent dans "support-tools"
+
+        Exemple (ent-core.yaml), GitHub par défaut, un GLPI commun et le GLPI propre à une collectivité :
+          activate-escalation: true
+          bug-tracker-name: GITHUB
+          support-tools:
+            - type: GLPI                  # clé = type quand elle est absente : ici "GLPI"
+              label: "GLPI"
+              glpi-url: "https://glpi.ent-scolaire.fr"
+              glpi-app-token: "${GLPI_APP_TOKEN}"
+              glpi-user-token: "${GLPI_USER_TOKEN}"
+            - key: GLPI-BRETAGNE          # second outil du même type : clé obligatoire, 32 caractères au plus, A-Z 0-9 _ -
+              type: GLPI
+              label: "GLPI Bretagne"
+              glpi-url: "https://glpi.bretagne.exemple.fr"
+              glpi-app-token: "${GLPI_BRETAGNE_APP_TOKEN}"
+              glpi-user-token: "${GLPI_BRETAGNE_USER_TOKEN}"
+
+        Règles :
+          - ne jamais changer la clé d'un outil en service : elle est enregistrée avec chaque ticket transmis ;
+          - un second outil du même type (GLPI ou GitHub seulement) doit porter toute sa connexion, sinon il est ignoré et signalé au journal ;
+          - un ticket suit l'outil de son établissement ; déjà transmis, il reste suivi dans l'outil qui l'a reçu ;
+          - outil retiré de la configuration mais encore choisi : la transmission est refusée, le ticket ne part pas ailleurs.
+
+        Choix d'un établissement (super-administrateur seul) :
+          GET /support/structures/:structureId/tool : choix, outils disponibles, tickets encore ouverts par outil (aucun secret renvoyé)
+          PUT /support/structures/:structureId/tool avec {"tool": "GLPI"}, "NONE" (tickets gardés dans l'ENT) ou "DEFAULT" (outil de la plateforme)
+          GET /support/escalation?structureId=... : faux si l'établissement ne transmet à aucun outil
+
 GLPI : outil de ticketing libre, atteint par son interface de programmation historique (`/apirest.php`)
 
         "bug-tracker-name" : "GLPI"

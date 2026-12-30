@@ -1,0 +1,14 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "tool": {
+      "type": "string",
+      "pattern": "^[A-Z0-9_-]{1,32}$"
+    }
+  },
+  "required": [
+    "tool"
+  ]
+}

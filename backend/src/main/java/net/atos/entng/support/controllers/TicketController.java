@@ -44,7 +44,6 @@ import net.atos.entng.support.Issue;
 import net.atos.entng.support.Support;
 import net.atos.entng.support.Ticket;
 import net.atos.entng.support.constants.JiraTicket;
-import net.atos.entng.support.enums.BugTrackerSyncType;
 import net.atos.entng.support.enums.Error;
 import net.atos.entng.support.enums.TicketHisto;
 import net.atos.entng.support.enums.TicketStatus;
@@ -58,6 +57,7 @@ import net.atos.entng.support.helpers.RequestHelper;
 import net.atos.entng.support.helpers.UserInfosHelper;
 import net.atos.entng.support.model.I18nConfig;
 import net.atos.entng.support.model.TicketFilterParams;
+import net.atos.entng.support.services.SupportTools;
 import net.atos.entng.support.services.EscalationService;
 import net.atos.entng.support.services.ServiceFactory;
 import net.atos.entng.support.services.TicketService;
@@ -103,7 +103,7 @@ public class TicketController extends ControllerHelper {
     private final TicketServiceSql ticketServiceSql;
     private final TicketService ticketService;
     private final UserService userService;
-    private final EscalationService escalationService;
+    private final SupportTools supportTools;
     private final Storage storage;
     private final EventHelper eventHelper;
 
@@ -111,7 +111,7 @@ public class TicketController extends ControllerHelper {
         ticketServiceSql = serviceFactory.ticketServiceSql();
         this.ticketService = serviceFactory.ticketService();
         userService = serviceFactory.userService();
-        escalationService = serviceFactory.escalationService();
+        supportTools = serviceFactory.supportTools();
         this.storage = serviceFactory.getStorage();
         final EventStore eventStore = EventStoreFactory.getFactory().getEventStore(Support.class.getSimpleName());
         this.eventHelper = new EventHelper(eventStore);
@@ -243,21 +243,25 @@ public class TicketController extends ControllerHelper {
                             }
                         }
                         notifyTicketUpdated(request, ticketId, user, response);
-                        if (escalationService != null && attachments != null && attachments.size() > 0) {
-                            if (escalationService.getBugTrackerType().getBugTrackerSyncType()
-                                    == BugTrackerSyncType.ASYNC && !commentSentToBugtracker) {
+                        if (attachments != null && attachments.size() > 0) {
+                            final boolean commentSent = commentSentToBugtracker;
+                            supportTools.forTicket(ticketId).onComplete(toolResult -> {
+                              final SupportTools.Tool tool = toolResult.result();
+                              if (tool == null) {
+                                // aucun outil d'assistance pour ce ticket : rien à transmettre
+                                renderJson(request, response.toJsonObject(), 200);
+                              } else if (tool.isAsync() && !commentSent) {
                                 sendTicketUpdateToIssue(request, ticketId, ticket, user, false);
                                 renderJson(request, response.toJsonObject(), 200);
-                            } else {
-                                final boolean commentSent = commentSentToBugtracker;
-                                escalationService.syncAttachments(ticketId, attachments, res -> {
+                              } else {
+                                tool.escalation.syncAttachments(ticketId, attachments, res -> {
                                     if(!commentSent) {
                                         sendTicketUpdateToIssue(request, ticketId, ticket, user, false);
                                     }
                                     if (res.isRight()) {
                                         Long issueId = res.right().getValue().get();
                                         if (issueId != null) {
-                                            refreshIssue(issueId, request, new Handler<Either<String, Issue>>()
+                                            refreshIssue(tool, issueId, request, new Handler<Either<String, Issue>>()
                                             {
                                                 @Override
                                                 public void handle(Either<String, Issue> refreshResult)
@@ -276,7 +280,8 @@ public class TicketController extends ControllerHelper {
                                         renderJson(request, response.toJsonObject(), 200);
                                     }
                                 });
-                            }
+                              }
+                            });
                         } else {
                             renderJson(request, response.toJsonObject(), 200);
                         }
@@ -307,9 +312,11 @@ public class TicketController extends ControllerHelper {
                 if(ticket != null && ticket.containsKey("newComment")) {
                     comment.content = ticket.getString("newComment");
                 }
-                if (escalationService.getBugTrackerType().getBugTrackerSyncType()
-                        == BugTrackerSyncType.SYNC) {
-                    sendIssueComment(user, comment, issue.id.toString(), request, answerRequest);
+                final SupportTools.Tool tool = supportTools.get(issue.toolKey);
+                if (tool == null) {
+                    log.error("[Support] Ticket " + ticketId + " : outil « " + issue.toolKey + " » retiré de la plateforme, mise à jour non transmise");
+                } else if (!tool.isAsync()) {
+                    sendIssueComment(tool, user, comment, issue.id.toString(), request, answerRequest);
                 } else {
                     escalateTicket(request, ticketId, true, answerRequest);
                 }
@@ -321,7 +328,11 @@ public class TicketController extends ControllerHelper {
 
     private void updateIssuesStatus(HttpServerRequest request, List<Integer> ids) {
         for (Integer id : ids) {
-            sendTicketUpdateToIssue(request, id.toString(), null, null, true);
+            supportTools.forTicket(id.toString()).onSuccess(tool -> {
+                if (tool.isAsync()) {
+                    sendTicketUpdateToIssue(request, id.toString(), null, null, true);
+                }
+            });
         }
     }
 
@@ -459,8 +470,7 @@ public class TicketController extends ControllerHelper {
                             createTicketHistoMultiple(ids, I18n.getInstance().translate("support.ticket.histo.mass.modification",
                                     getHost(request), I18n.acceptLanguage(request)), TicketHisto.fromEventType(newStatus).eventType(), user.getUserId());
                             request.response().setStatusCode(200).end();
-                            if(escalationService != null && escalationService.getBugTrackerType().getBugTrackerSyncType()
-                                    == BugTrackerSyncType.ASYNC) {
+                            if (supportTools.all().stream().anyMatch(SupportTools.Tool::isAsync)) {
                                 updateIssuesStatus(request, ids);
                             }
                             //renderJson(request, wholeIssue);
@@ -771,8 +781,14 @@ public class TicketController extends ControllerHelper {
     @ApiDoc("Return true if escalation is activated. False otherwise")
     @SecuredAction(value = "support.escalation.activation.status", type = ActionType.AUTHENTICATED)
     public void isEscalationActivated(final HttpServerRequest request) {
-        JsonObject result = new JsonObject().put("isEscalationActivated", Support.escalationIsActivated());
-        renderJson(request, result);
+        final String structureId = request.params().get(JiraTicket.STRUCTURE_ID);
+        if (structureId == null || !Support.escalationIsActivated()) {
+            renderJson(request, new JsonObject().put("isEscalationActivated", Support.escalationIsActivated()));
+            return;
+        }
+        // Avec ?structureId=… : faux si l'établissement garde ses tickets dans l'ENT ou si son outil a été retiré.
+        supportTools.forStructure(structureId).onComplete(tool ->
+                renderJson(request, new JsonObject().put("isEscalationActivated", tool.succeeded())));
     }
 
     @Get("/editor")
@@ -786,7 +802,12 @@ public class TicketController extends ControllerHelper {
     @BusAddress("support.update.bugtracker")
     @ApiDoc("Update ticket with information from bugtracker")
     public void updateTicketFromBugTracker(final Message<JsonObject> message) {
-        escalationService.updateTicketFromBugTracker(message, event -> {
+        final SupportTools.Tool tool = supportTools.forBusEvents();
+        if (tool == null) {
+            message.reply(new JsonObject().put("status", "KO").put("message", "support.escalation.service.not.configured"));
+            return;
+        }
+        tool.escalation.updateTicketFromBugTracker(message, event -> {
             if (event.isLeft()) {
                 log.error("Support : error when updating ticket from bugtracker " + event.left().getValue());
                 message.reply(new JsonObject().put("status", "KO").put("message", event.left().getValue()));
@@ -857,13 +878,35 @@ public class TicketController extends ControllerHelper {
 
         UserUtils.getUserInfos(eb, request, user -> {
             if (user != null) {
-                if (updateEscalation) {
-                    ticketServiceSql.getTicketForEscalationService(ticketId,
-                            getTicketForEscalationHandler(request, ticketId, user, false));
-                } else {
-                    ticketServiceSql.getTicketWithEscalation(ticketId,
-                            getTicketForEscalationHandler(request, ticketId, user, answerRequest));
+                if (supportTools.all().isEmpty()) {
+                    log.error("Escalation service is not configured (activate_escalation is disabled).");
+                    if (answerRequest) {
+                        renderError(request, new JsonObject().put("error", "support.escalation.service.not.configured"));
+                    }
+                    return;
                 }
+                // L'outil est cherché avant de marquer le ticket « en cours de transmission » : un refus ne le bloque pas.
+                supportTools.forTicket(ticketId).onFailure(err -> {
+                    log.warn("[Support] Ticket " + ticketId + " non transmis : " + err.getMessage());
+                    if (answerRequest) {
+                        final boolean refused = SupportTools.ERROR_NONE.equals(err.getMessage())
+                                || SupportTools.ERROR_UNAVAILABLE.equals(err.getMessage());
+                        if (refused) {
+                            badRequest(request, err.getMessage());
+                        } else {
+                            renderError(request, new JsonObject().put("error",
+                                    "support.escalation.error.data.cannot.be.retrieved.from.database"));
+                        }
+                    }
+                }).onSuccess(tool -> {
+                    if (updateEscalation) {
+                        ticketServiceSql.getTicketForEscalationService(ticketId,
+                                getTicketForEscalationHandler(tool, request, ticketId, user, false));
+                    } else {
+                        ticketServiceSql.getTicketWithEscalation(ticketId,
+                                getTicketForEscalationHandler(tool, request, ticketId, user, answerRequest));
+                    }
+                });
             } else {
                 log.debug("User not found in session.");
                 if (!updateEscalation) {
@@ -873,7 +916,7 @@ public class TicketController extends ControllerHelper {
         });
     }
 
-    private Handler<Either<String, Ticket>> getTicketForEscalationHandler(final HttpServerRequest request,
+    private Handler<Either<String, Ticket>> getTicketForEscalationHandler(final SupportTools.Tool tool, final HttpServerRequest request,
                                                                               final String ticketId, final UserInfos user,
                                                                               final boolean doResponse) {
         return getTicketResponse -> {
@@ -902,18 +945,11 @@ public class TicketController extends ControllerHelper {
                             });
                 }
 
-                if (escalationService == null) {
-                    log.error("Escalation service is not configured (activate_escalation is disabled).");
-                    if (doResponse) {
-                        renderError(request, new JsonObject().put("error", "support.escalation.service.not.configured"));
-                    }
-                    return;
-                }
                 ticketServiceSql.getIssue(ticketId, getIssueResponse ->
                 {
                     Issue issue = getIssueResponse.isRight() ? getIssueResponse.right().getValue() : null;
-                    escalationService.escalateTicket(request, ticket, user,
-                            issue, getEscalateTicketHandler(request, ticketId, user, doResponse));
+                    tool.escalation.escalateTicket(request, ticket, user,
+                            issue, getEscalateTicketHandler(tool, request, ticketId, user, doResponse));
                 });
 
 
@@ -927,7 +963,7 @@ public class TicketController extends ControllerHelper {
         };
     }
 
-    private Handler<Either<String, Issue>> getEscalateTicketHandler(final HttpServerRequest request,
+    private Handler<Either<String, Issue>> getEscalateTicketHandler(final SupportTools.Tool tool, final HttpServerRequest request,
                                                                          final String ticketId, final UserInfos user,
                                                                          final boolean doResponse) {
 
@@ -937,7 +973,7 @@ public class TicketController extends ControllerHelper {
                 final Number issueId = issue.id.get();
 
                 if (issueId != null) {
-                    escalationService.getIssue(issueId, getIssueHandler(request, issueId, ticketId, user, doResponse, issue));
+                    tool.escalation.getIssue(issueId, getIssueHandler(tool, request, issueId, ticketId, user, doResponse, issue));
                 } else {
                     badRequest(request, "Error when retrieving issue id");
                 }
@@ -959,14 +995,14 @@ public class TicketController extends ControllerHelper {
         };
     }
 
-    private Handler<Either<String, Issue>> getIssueHandler(final HttpServerRequest request, final Number issueId,
+    private Handler<Either<String, Issue>> getIssueHandler(final SupportTools.Tool tool, final HttpServerRequest request, final Number issueId,
                                                                 final String ticketId, final UserInfos user,
                                                                 final boolean doResponse, Issue issue) {
         return getRemoteIssueResponse -> {
             if (getRemoteIssueResponse.isRight()) {
                 final Issue remoteIssue = getRemoteIssueResponse.right().getValue();
                 issue.setContent(remoteIssue.getContent());
-                ticketServiceSql.endSuccessfulEscalation(ticketId, issue, issueId, user,
+                tool.sql.endSuccessfulEscalation(ticketId, issue, issueId, user,
                         event -> {
                             if (event.isRight()) {
                                 if (doResponse) {
@@ -981,12 +1017,11 @@ public class TicketController extends ControllerHelper {
                         });
             } else {
                 // Can't get issue from bug tracker in asynchronous mode
-                if (escalationService.getBugTrackerType().getBugTrackerSyncType()
-                        == BugTrackerSyncType.SYNC) {
+                if (!tool.isAsync()) {
                     log.error("Error when trying to get bug tracker issue");
                     // Update escalation status to successful
                     // (escalation succeeded, but data could not be saved in postgresql)
-                    ticketServiceSql.endSuccessfulEscalation(ticketId, new Issue(issueId.longValue(), escalationService.getBugTrackerType()), issueId,
+                    tool.sql.endSuccessfulEscalation(ticketId, new Issue(issueId.longValue(), tool.escalation.getBugTrackerType()), issueId,
                             user, event -> {
                                 if (event.isLeft()) {
                                     log.error("Error when trying to update escalation status to successful");
@@ -1065,7 +1100,15 @@ public class TicketController extends ControllerHelper {
 
         UserUtils.getUserInfos(eb, request, user -> {
             if (user != null) {
-                RequestUtils.bodyToJson(request, pathPrefix + "commentIssue", comment -> sendIssueComment(user, new Comment(comment.getString("content")), id, request, true));
+                RequestUtils.bodyToJson(request, pathPrefix + "commentIssue", comment -> {
+                    // Le même numéro peut exister dans deux outils : ?bugtracker=GLPI précise lequel (défaut : celui de la plateforme).
+                    final SupportTools.Tool tool = supportTools.get(request.params().get("bugtracker"));
+                    if (tool == null) {
+                        badRequest(request, SupportTools.ERROR_UNAVAILABLE);
+                    } else {
+                        sendIssueComment(tool, user, new Comment(comment.getString("content")), id, request, true);
+                    }
+                });
             } else {
                 log.debug("User not found in session.");
                 unauthorized(request);
@@ -1078,7 +1121,7 @@ public class TicketController extends ControllerHelper {
     @SecuredAction(value = "", type = ActionType.RESOURCE)
     @ResourceFilter(SuperAdminFilter.class)
     public void refreshTicketFromBugTracker(final HttpServerRequest request) {
-        if (escalationService == null) {
+        if (supportTools.all().isEmpty()) {
             log.error("Escalation service is not configured (activate_escalation is disabled).");
             renderError(request, new JsonObject().put("error", "support.escalation.service.not.configured"));
             return;
@@ -1108,7 +1151,12 @@ public class TicketController extends ControllerHelper {
                 return;
             }
 
-            escalationService.refreshTicketFromBugTracker(issueId, res -> {
+            final SupportTools.Tool tool = supportTools.get(issue.toolKey);
+            if (tool == null) {
+                badRequest(request, SupportTools.ERROR_UNAVAILABLE);
+                return;
+            }
+            tool.escalation.refreshTicketFromBugTracker(issueId, res -> {
                 if (res.isLeft()) {
                     log.error("[Support] Failed to refresh issue " + issueId + ": " + res.left().getValue());
                     renderError(request, new JsonObject().put("Failed to refresh issue: " + issueId, res.left().getValue()));
@@ -1119,11 +1167,11 @@ public class TicketController extends ControllerHelper {
         });
     }
 
-    private void refreshIssue(final Long issueId, final HttpServerRequest request, Handler<Either<String, Issue>> handler) {
-        escalationService.getIssue(issueId, response -> {
+    private void refreshIssue(final SupportTools.Tool tool, final Long issueId, final HttpServerRequest request, Handler<Either<String, Issue>> handler) {
+        tool.escalation.getIssue(issueId, response -> {
             if (response.isRight()) {
                 final Issue issue = response.right().getValue();
-                ticketServiceSql.updateIssue(issueId, issue, updateIssueResponse -> {
+                tool.sql.updateIssue(issueId, issue, updateIssueResponse -> {
                     if (updateIssueResponse.isRight()) {
                         handler.handle(new Either.Right<String, Issue>(issue));
                     } else {
@@ -1173,7 +1221,7 @@ public class TicketController extends ControllerHelper {
                 .replaceAll("(?s)<div class=\"attachments\">.*?</div>", "");
     }
 
-    public void sendIssueComment(final UserInfos user, Comment comment, final String id,
+    private void sendIssueComment(final SupportTools.Tool tool, final UserInfos user, Comment comment, final String id,
                                  final HttpServerRequest request, boolean answerRequest) {
         final String host = getHost(request);
         final Long issueId = Long.parseLong(id);
@@ -1186,10 +1234,10 @@ public class TicketController extends ControllerHelper {
 
         comment.content = authorLabel + " : " + user.getUsername() + "\n" + body;
 
-        escalationService.commentIssue(issueId, comment, event -> {
+        tool.escalation.commentIssue(issueId, comment, event -> {
             if (event.isRight()) {
                 // get the whole issue (i.e. with attachments' metadata and comments) and save it in postgresql
-                refreshIssue(issueId, request, res -> {
+                refreshIssue(tool, issueId, request, res -> {
                     if (!answerRequest) return;
                     if (res.isLeft()) {
                         renderError(request, new JsonObject().put("error", res.left().getValue()));

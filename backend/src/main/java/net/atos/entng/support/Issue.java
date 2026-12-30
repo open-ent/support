@@ -14,6 +14,8 @@ public class Issue implements IdObject
 {
     public Id<Issue, Long> id;
     public BugTracker bugTracker;
+    /** Clé de l'outil qui a reçu le ticket (ex. « GLPI ») ; null si l'objet ne vient pas de la base. */
+    public String toolKey;
     private JsonObject content;
     public String lastUpdate;
     public List<Attachment> attachments = new ArrayList<Attachment>();
@@ -44,6 +46,7 @@ public class Issue implements IdObject
     {
         this.id = o.id;
         this.bugTracker = o.bugTracker;
+        this.toolKey = o.toolKey;
         this.setContent(o.getContent());
         this.attachments.addAll(o.attachments);
     }
@@ -81,6 +84,10 @@ public class Issue implements IdObject
             jsonAttachments.add(att);
         }
 
-        return new JsonObject().put("id", this.id.get()).put("content", this.getContent()).put("attachments", jsonAttachments);
+        final JsonObject json = new JsonObject().put("id", this.id.get()).put("content", this.getContent()).put("attachments", jsonAttachments);
+        if (this.toolKey != null) {
+            json.put("bugtracker", this.toolKey);
+        }
+        return json;
     }
 }

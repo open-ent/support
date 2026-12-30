@@ -118,6 +118,17 @@ export async function workerExportTickets(structureId: string): Promise<void> {
     .get(`${tickets_api_base_url}/tickets/export/worker/${structureId}`);
 }
 
+export async function isEscalationActivated(
+  structureId: string,
+): Promise<boolean> {
+  const response = await odeServices
+    .http()
+    .get(
+      `${tickets_api_base_url}/escalation?structureId=${encodeURIComponent(structureId)}`,
+    );
+  return response.isEscalationActivated;
+}
+
 export async function escalateTickets(ticketIds: string[]): Promise<any[]> {
   return Promise.all(
     ticketIds.map((id) =>
